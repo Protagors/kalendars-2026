@@ -12,11 +12,12 @@
 header{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:24px}h1{font-size:clamp(2rem,4.5vw,3.8rem);letter-spacing:-.05em;line-height:1.05;margin:0 0 8px}h2{font-size:1.15rem;margin:0}p{margin:0}.muted,small{color:var(--muted)}.utc{color:var(--accent);font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,325px);gap:16px;align-items:start}.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}.bar{padding:14px 16px;display:flex;gap:9px;align-items:center;justify-content:space-between;flex-wrap:wrap}.bar+.bar{border-top:1px solid var(--line)}
 input,select,button{font:inherit;color:var(--text);accent-color:var(--accent)}button,input[type=search],select{background:#1c3041;border:1px solid #456076;border-radius:8px;padding:6px 10px}button{cursor:pointer;min-height:40px}button:hover,button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}:focus-visible{outline:2px solid #fff;outline-offset:3px}
-#systems{display:flex;gap:6px;flex-wrap:wrap}.chip{white-space:nowrap;font-size:.84rem;min-height:36px}.dot{display:inline-block;width:.58rem;height:.58rem;margin-right:6px;border-radius:50%;background:var(--dot)}.map{background:var(--water);position:relative;overflow:hidden}canvas{width:100%;aspect-ratio:2/1;display:block;touch-action:pan-y}#mapNotice{position:absolute;left:8px;top:7px;padding:3px 8px;border-radius:7px;background:#101923e8;font-size:.75rem;max-width:95%}.legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}.stroke{display:inline-block;width:25px;border-top:2px solid var(--accent);vertical-align:middle;margin-right:4px}.dash{border-top-style:dashed}.controls label{display:flex;align-items:center;gap:8px;flex:1;min-width:220px}.controls input{width:100%;min-width:70px}.controls output{white-space:nowrap;font-variant-numeric:tabular-nums}
+#systems{display:flex;gap:6px;flex-wrap:wrap}.chip{white-space:nowrap;font-size:.84rem;min-height:36px}.dot{display:inline-block;width:.58rem;height:.58rem;margin-right:6px;border-radius:50%;background:var(--dot)}.map{background:var(--water);position:relative;overflow:hidden}canvas{width:100%;aspect-ratio:2/1;display:block;touch-action:pan-y}#mapNotice{position:absolute;left:8px;top:7px;padding:3px 8px;border-radius:7px;background:#101923e8;font-size:.75rem;max-width:95%}.legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}.stroke{display:inline-block;width:25px;border-top:2px solid var(--accent);vertical-align:middle;margin-right:4px}.dash{border-top-style:dashed}.controls label{display:flex;align-items:center;gap:8px;flex:1;min-width:220px}.controls label span{white-space:nowrap}.controls input{width:100%;min-width:70px}.controls output{white-space:nowrap;font-variant-numeric:tabular-nums}
 .side-head{padding:15px 16px;border-bottom:1px solid var(--line)}.side-head input{width:100%;margin-top:9px}.objects{padding:6px;max-height:236px;overflow:auto;scrollbar-color:#456076 var(--card)}.objects button{width:100%;text-align:left;background:transparent;border-color:transparent;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:.85rem}.objects button[aria-pressed=true]{background:#203747;border-color:#416377}.objects button:hover{border-color:var(--accent)}.objects button small{white-space:nowrap}.detail{padding:16px;border-top:1px solid var(--line);--sat:var(--accent)}#objectName{color:var(--sat);overflow-wrap:anywhere}dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;font-size:.84rem;margin:12px 0 0}dt{color:var(--muted)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}hr{border:0;border-top:1px solid var(--line);margin:14px 0}footer{margin-top:15px;font-size:.85rem;color:var(--muted)}footer a{color:var(--accent)}#status{min-height:1.55em}#status[data-kind=warn]{color:#ffdc95}.empty{padding:10px;color:var(--muted)}
 @media(max-width:850px){.layout{grid-template-columns:1fr}.objects{max-height:180px}}@media(max-width:450px){.bar{padding:10px}.controls label{min-width:100%}canvas{aspect-ratio:1.56/1}}
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/satellite.js@6.0.1/dist/satellite.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 </head>
 <body>
 <main>
@@ -172,14 +173,17 @@ NVS-01 (IRNSS-1J),2023-076A,2026-12-08T12:08:27.904128,1.00272033,.000867,1.7664
     ctx.fillStyle = "#182f39";
     ctx.strokeStyle = "#5b7882";
     ctx.lineWidth = .55;
-    for (const polygon of land) {
+    if (land.length && window.d3) {
+      // Clip coastlines at the antimeridian before scaling to the canvas.
+      const projection = window.d3.geoEquirectangular()
+        .scale(width / (2 * Math.PI)).translate([width / 2, width / 4]);
+      ctx.save();
+      ctx.scale(1, 2 * height / width);
       ctx.beginPath();
-      for (const ring of polygon) {
-        ring.forEach((point,index) => index ? ctx.lineTo(...xy(point)) : ctx.moveTo(...xy(point)));
-        ctx.closePath();
-      }
+      window.d3.geoPath(projection, ctx)({ type:"MultiPolygon", coordinates:land });
       ctx.fill("evenodd");
       ctx.stroke();
+      ctx.restore();
     }
     ctx.lineWidth = .6;
     for (let lon = -150; lon <= 150; lon += 30) {
@@ -352,6 +356,7 @@ NVS-01 (IRNSS-1J),2023-076A,2026-12-08T12:08:27.904128,1.00272033,.000867,1.7664
     const time = (pausedAt ?? baseTime ?? Date.now()) + Number(ui.offset.value) * minute;
     ui.clock.dateTime = new Date(time).toISOString();
     ui.clock.textContent = formatTime(time);
+    if (!bounds.width || !bounds.height) return;
     drawMap();
     drawSatellites(time);
     const point = selected ? coords(selected,time) : null;
@@ -436,25 +441,28 @@ NVS-01 (IRNSS-1J),2023-076A,2026-12-08T12:08:27.904128,1.00272033,.000867,1.7664
   async function loadCatalog() {
     const cache = readCache();
     let data = cache?.data || {};
+    let failed = cache?.failed || false;
     const timestamp = Date.now();
     const shouldFetch = !cache || timestamp - cache.at >= refreshPeriod;
     if (shouldFetch) {
       const downloads = await Promise.allSettled(endpoints.map(fetchCSV));
       data = { ...data };
+      failed = downloads.some(item => item.status === "rejected");
       downloads.forEach((item,index) => {
         if (item.status === "fulfilled") data[index] = item.value;
       });
       try {
-        localStorage.setItem("orbital-data-2026-v1", JSON.stringify({ at:timestamp, data }));
+        localStorage.setItem("orbital-data-2026-v1", JSON.stringify({ at:timestamp, failed, data }));
       } catch { /* Pārlūks var bloķēt lokālo krātuvi. */ }
     }
     const groups = Object.values(data);
     demo = !groups.length;
     if (demo && Math.abs(Date.now()-sampleDate) >= 3 * 24 * 60 * minute) baseTime = sampleDate;
     else baseTime = null;
-    ui.status.dataset.kind = groups.length < endpoints.length ? "warn" : "";
+    ui.status.dataset.kind = failed || groups.length < endpoints.length ? "warn" : "";
     ui.status.textContent = demo ? "CelesTrak plūsma nav pieejama. Tiek rādīta 08.12.2026. datu izlase." :
       groups.length < endpoints.length ? "Pieejama daļa no CelesTrak datiem. Pārējiem satelītiem izmantota 08.12.2026. izlase." :
+      (failed ? "Neizdevās atjaunot visus CelesTrak datus. " : "") +
       "CelesTrak GP · " + formatTime(Math.max(...buildCatalog(groups).map(object => object.epoch))) + " (jaunākā epoha)";
     const fallback = buildCatalog([sample]).filter(object => !data[object.system === "iss" ? 0 : 1]);
     catalog = [...buildCatalog(groups), ...fallback].sort((a,b) => a.system === "iss" ? -1 : b.system === "iss" ? 1 : 0);
@@ -463,6 +471,7 @@ NVS-01 (IRNSS-1J),2023-076A,2026-12-08T12:08:27.904128,1.00272033,.000867,1.7664
   }
 
   async function loadLand() {
+    if (!window.d3) return;
     try {
       const response = await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json", { signal:AbortSignal.timeout(10000) });
       if (!response.ok) throw new Error("Karte nav pieejama");
