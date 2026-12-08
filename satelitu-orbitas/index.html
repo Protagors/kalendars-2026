@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="lv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Starptautiskās kosmiskās stacijas un navigācijas satelītu orbītu karte.">
+<meta name="theme-color" content="#101923">
+<title>Satelītu orbītas</title>
+<style>
+:root{color-scheme:dark;--page:#101923;--card:#152231;--line:#2c4052;--text:#f0f5f9;--muted:#a9bfce;--accent:#65efd2;--water:#12283a;font-family:system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--text);line-height:1.55}main{max-width:1450px;margin:auto;padding:clamp(16px,4vw,48px)}
+header{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:24px}h1{font-size:clamp(2rem,4.5vw,3.8rem);letter-spacing:-.05em;line-height:1.05;margin:0 0 8px}h2{font-size:1.15rem;margin:0}p{margin:0}.muted,small{color:var(--muted)}.utc{color:var(--accent);font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,325px);gap:16px;align-items:start}.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}.bar{padding:14px 16px;display:flex;gap:9px;align-items:center;justify-content:space-between;flex-wrap:wrap}.bar+.bar{border-top:1px solid var(--line)}
+input,select,button{font:inherit;color:var(--text);accent-color:var(--accent)}button,input[type=search],select{background:#1c3041;border:1px solid #456076;border-radius:8px;padding:6px 10px}button{cursor:pointer;min-height:40px}button:hover,button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}:focus-visible{outline:2px solid #fff;outline-offset:3px}
+#systems{display:flex;gap:6px;flex-wrap:wrap}.chip{white-space:nowrap;font-size:.84rem;min-height:36px}.dot{display:inline-block;width:.58rem;height:.58rem;margin-right:6px;border-radius:50%;background:var(--dot)}.map{background:var(--water);position:relative;overflow:hidden}canvas{width:100%;aspect-ratio:2/1;display:block;touch-action:pan-y}#mapNotice{position:absolute;left:8px;top:7px;padding:3px 8px;border-radius:7px;background:#101923e8;font-size:.75rem;max-width:95%}.legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}.stroke{display:inline-block;width:25px;border-top:2px solid var(--accent);vertical-align:middle;margin-right:4px}.dash{border-top-style:dashed}.controls label{display:flex;align-items:center;gap:8px;flex:1;min-width:220px}.controls input{width:100%;min-width:70px}.controls output{white-space:nowrap;font-variant-numeric:tabular-nums}
+.side-head{padding:15px 16px;border-bottom:1px solid var(--line)}.side-head input{width:100%;margin-top:9px}.objects{padding:6px;max-height:236px;overflow:auto;scrollbar-color:#456076 var(--card)}.objects button{width:100%;text-align:left;background:transparent;border-color:transparent;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:.85rem}.objects button[aria-pressed=true]{background:#203747;border-color:#416377}.objects button:hover{border-color:var(--accent)}.objects button small{white-space:nowrap}.detail{padding:16px;border-top:1px solid var(--line);--sat:var(--accent)}#objectName{color:var(--sat);overflow-wrap:anywhere}dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;font-size:.84rem;margin:12px 0 0}dt{color:var(--muted)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}hr{border:0;border-top:1px solid var(--line);margin:14px 0}footer{margin-top:15px;font-size:.85rem;color:var(--muted)}footer a{color:var(--accent)}#status{min-height:1.55em}#status[data-kind=warn]{color:#ffdc95}.empty{padding:10px;color:var(--muted)}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.objects{max-height:180px}}@media(max-width:450px){.bar{padding:10px}.controls label{min-width:100%}canvas{aspect-ratio:1.56/1}}
+</style>
+<script defer src="https://cdn.jsdelivr.net/npm/satellite.js@6.0.1/dist/satellite.min.js"></script>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>Satelītu orbītas</h1><p class="muted">SKS un navigācijas satelīti uz pasaules kartes</p></div>
+  <time id="clock" class="utc" aria-label="Aprēķina laiks UTC">— UTC</time>
+</header>
+<div class="layout">
+  <section class="panel" aria-labelledby="mapHeading">
+    <div class="bar"><h2 id="mapHeading">Pasaules karte</h2><div id="systems" aria-label="Satelītu sistēmas"></div></div>
+    <div class="map"><canvas id="map" role="img" aria-label="Zemes karte ar satelītu pozīcijām un izvēlētā satelīta projekciju uz Zemes virsmas"></canvas><p id="mapNotice" hidden></p></div>
+    <div class="bar legend"><span><i class="stroke"></i> Kur lidojis</span><span><i class="stroke dash"></i> Kur lidos</span><span>Trajektorija aptver vienu orbītas periodu</span></div>
+    <div class="bar controls"><button id="now" type="button" aria-pressed="true">Tagad</button><button id="pause" type="button" aria-pressed="false">Pauze</button><label for="offset"><span>Laika nobīde</span><input id="offset" type="range" min="-720" max="720" step="5" value="0"></label><output id="offsetText" for="offset">0 min</output></div>
+    <div class="bar"><p id="status" role="status">Ielādē orbītu datus…</p></div>
+  </section>
+  <aside class="panel" aria-labelledby="listHeading">
+    <div class="side-head"><h2 id="listHeading">Satelīti <small id="count"></small></h2><input id="search" type="search" aria-label="Meklēt pēc satelīta nosaukuma vai NORAD ID" placeholder="Nosaukums vai NORAD ID"></div>
+    <div id="objects" class="objects"></div>
+    <section class="detail" id="detail" aria-labelledby="objectName" hidden>
+      <h2 id="objectName"></h2><p id="objectGroup" class="muted"></p><dl id="position"></dl><hr><h2>Orbītas parametri</h2><dl id="elements"></dl>
+    </section>
+  </aside>
+</div>
+<footer>Aprēķini ar <a href="https://github.com/shashwatak/satellite-js">satellite.js (SGP4)</a>. Avoti <a href="https://celestrak.org/NORAD/elements/">CelesTrak GP</a> un <a href="https://www.naturalearthdata.com/">Natural Earth</a>. Kartē redzama satelīta projekcija uz Zemes virsmas. Pozīcija ir modeļa aprēķins no publicētajiem orbītas elementiem.</footer>
+<noscript>Lai aprēķinātu satelītu pozīcijas, pārlūkā ieslēdz JavaScript.</noscript>
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
+  const systems = {
+    iss: ["SKS", "Starptautisks projekts", "#65efd2"],
+    gps: ["GPS", "ASV", "#f7cb72"],
+    galileo: ["Galileo", "Eiropas Savienība", "#97b8ff"],
+    glonass: ["GLONASS", "Krievija", "#ffa5b0"],
+    beidou: ["BeiDou", "Ķīna", "#dec1ff"],
+    qzss: ["QZSS", "Japāna", "#b9e687"],
+    navic: ["NavIC", "Indija", "#ffad78"]
+  };
+  const endpoints = [
+    "https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=CSV",
+    "https://celestrak.org/NORAD/elements/gp.php?GROUP=gnss&FORMAT=CSV"
+  ];
+  const sample = `OBJECT_NAME,OBJECT_ID,EPOCH,MEAN_MOTION,ECCENTRICITY,INCLINATION,RA_OF_ASC_NODE,ARG_OF_PERICENTER,MEAN_ANOMALY,EPHEMERIS_TYPE,CLASSIFICATION_TYPE,NORAD_CAT_ID,ELEMENT_SET_NO,REV_AT_EPOCH,BSTAR,MEAN_MOTION_DOT,MEAN_MOTION_DDOT
+ISS (ZARYA),1998-067A,2026-12-08T10:08:28.225824,15.49787325,.0007298,51.6296,157.7909,107.7618,252.4167,0,U,25544,999,59876,.16233E-3,.8755E-4,0
+GPS BIIR-5 (PRN 22),2000-040A,2026-12-08T01:20:49.918848,2.00559380,.01135767,54.8215,208.2629,305.5735,237.6340,0,U,26407,999,19343,0,.7E-6,0
+GPS BIII-4 (PRN 14),2020-078A,2026-12-08T11:53:13.824960,2.00564432,.0078144,53.9525,203.7149,208.3866,314.8259,0,U,46826,999,4500,0,.72E-6,0
+GSAT0215 (GALILEO 19),2017-079A,2026-12-08T05:32:23.521056,1.70473980,.00016,55.0262,216.7216,347.1972,12.9047,0,U,43055,999,5595,0,.52E-6,0
+GSAT0221 (GALILEO 25),2018-060A,2026-12-08T06:43:32.323008,1.70475922,.0006456,57.0994,337.0692,287.6605,72.2765,0,U,43564,999,5213,0,-.84E-6,0
+COSMOS 2433 (720),2007-052A,2026-12-08T00:14:34.440576,2.13104022,.0005087,65.4724,310.0674,248.9011,111.0306,0,U,32275,999,14876,0,-.68E-6,0
+COSMOS 2456 (730),2009-070A,2026-12-08T12:58:41.321856,2.13103456,.0003266,65.1211,65.0344,292.4825,162.5376,0,U,36111,999,13214,0,-.51E-6,0
+BEIDOU-3 M1 (C19),2017-069A,2026-12-08T02:33:35.576064,1.86231121,.0009338,56.8474,57.3698,305.9175,54.0275,0,U,43001,999,6184,0,-.79E-6,0
+BEIDOU-3 G1 (C04),2018-085A,2026-12-08T14:01:08.237568,1.00272512,.0003198,2.8339,92.6022,19.2883,335.8031,0,U,43683,999,2980,0,-.93E-6,0
+QZS-2 (QZSS/PRN 194),2017-028A,2026-12-08T12:32:15.472320,1.00291378,.0757499,39.1662,240.5821,269.4459,259.7623,0,U,42738,999,936,0,-.139E-5,0
+NVS-01 (IRNSS-1J),2023-076A,2026-12-08T12:08:27.904128,1.00272033,.000867,1.7664,235.5036,29.5723,123.8546,0,U,56759,999,1286,0,-.317E-5,0`;
+  const minute = 60000;
+  const refreshPeriod = 120 * minute;
+  const sampleDate = Date.parse("2026-12-08T15:00:00Z");
+  const ctx = ui.map.getContext("2d");
+  const number = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 2 });
+  const decimal = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 7 });
+  const utc = new Intl.DateTimeFormat("lv-LV", {
+    timeZone: "UTC", dateStyle: "medium", timeStyle: "medium"
+  });
+  const formatTime = time => utc.format(time) + " UTC";
+  let catalog = [];
+  let visible = [];
+  let activeSystem = "iss";
+  let selected = null;
+  let land = [];
+  let dots = [];
+  let bounds = { width: 0, height: 0 };
+  let pausedAt = null;
+  let baseTime = null;
+  let demo = false;
+  let trackCache = { key: "", previous: [], future: [] };
+
+  function parseCSV(csv) {
+    const [header, ...lines] = csv.trim().split(/\r?\n/);
+    const columns = header.replace(/^\uFEFF/, "").split(",");
+    if (!columns.includes("NORAD_CAT_ID") || !columns.includes("EPOCH")) {
+      throw new Error("Nederīgi GP dati");
+    }
+    return lines.filter(Boolean).map(line => {
+      const fields = [...line.matchAll(/(?:^|,)("(?:[^"]|"")*"|[^,]*)/g)].map(match => match[1]);
+      return Object.fromEntries(columns.map((name, index) => {
+        const value = (fields[index] || "").trim().replace(/^"|"$/g, "").replace(/""/g, '"');
+        return [name, /^(OBJECT_NAME|OBJECT_ID|EPOCH|CLASSIFICATION_TYPE)$/.test(name) ? value : Number(value)];
+      }));
+    });
+  }
+
+  function identify(row) {
+    const name = row.OBJECT_NAME;
+    if (row.NORAD_CAT_ID === 25544) return "iss";
+    if (/^GPS /i.test(name)) return "gps";
+    if (/\bGALILEO\b/i.test(name)) return "galileo";
+    if (/^COSMOS /i.test(name)) return "glonass";
+    if (/^BEIDOU/i.test(name)) return "beidou";
+    if (/^QZS-/i.test(name)) return "qzss";
+    if (/^(IRNSS-|NVS-)/i.test(name)) return "navic";
+    return null;
+  }
+
+  function buildCatalog(groups) {
+    const objects = new Map();
+    for (const row of groups.flatMap(parseCSV)) {
+      const system = identify(row);
+      const epoch = Date.parse(row.EPOCH.endsWith("Z") ? row.EPOCH : row.EPOCH + "Z");
+      if (!system || !Number.isFinite(epoch) || row.MEAN_MOTION <= 0 ||
+          row.ECCENTRICITY < 0 || row.ECCENTRICITY >= 1) continue;
+      const rec = window.satellite.json2satrec(row);
+      if (rec.error || !Number.isFinite(rec.no)) continue;
+      const period = 1440 / row.MEAN_MOTION;
+      const axis = Math.cbrt(398600.4418 * (period * 60 / (2 * Math.PI)) ** 2);
+      objects.set(row.NORAD_CAT_ID, {
+        row, system, epoch, rec, period, axis, name: system === "iss"
+          ? "Starptautiskā kosmiskā stacija (SKS)" : row.OBJECT_NAME.replace(/\s+/g, " ")
+      });
+    }
+    return [...objects.values()].sort((a,b) =>
+      Object.keys(systems).indexOf(a.system) - Object.keys(systems).indexOf(b.system) ||
+      a.name.localeCompare(b.name, "lv", { numeric: true }));
+  }
+
+  function coords(object, time) {
+    const date = new Date(time);
+    const s = window.satellite;
+    const result = s.propagate(object.rec, date);
+    if (!result?.position || !result.velocity) return null;
+    const geo = s.eciToGeodetic(result.position, s.gstime(date));
+    const speed = Math.hypot(result.velocity.x, result.velocity.y, result.velocity.z);
+    const point = [geo.longitude * 180/Math.PI, geo.latitude * 180/Math.PI, geo.height, speed];
+    return point.every(Number.isFinite) ? point : null;
+  }
+
+  function xy([lon,lat]) {
+    return [(lon + 180) * bounds.width / 360, (90 - lat) * bounds.height / 180];
+  }
+
+  function resizeMap() {
+    const rect = ui.map.getBoundingClientRect();
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    bounds = { width: rect.width, height: rect.height };
+    ui.map.width = Math.round(rect.width * scale);
+    ui.map.height = Math.round(rect.height * scale);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    render();
+  }
+
+  function drawMap() {
+    const { width, height } = bounds;
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = "#182f39";
+    ctx.strokeStyle = "#5b7882";
+    ctx.lineWidth = .55;
+    for (const polygon of land) {
+      ctx.beginPath();
+      for (const ring of polygon) {
+        ring.forEach((point,index) => index ? ctx.lineTo(...xy(point)) : ctx.moveTo(...xy(point)));
+        ctx.closePath();
+      }
+      ctx.fill("evenodd");
+      ctx.stroke();
+    }
+    ctx.lineWidth = .6;
+    for (let lon = -150; lon <= 150; lon += 30) {
+      ctx.strokeStyle = lon === 0 ? "#57727c" : "#345263";
+      ctx.beginPath();
+      ctx.moveTo(...xy([lon,-90]));
+      ctx.lineTo(...xy([lon,90]));
+      ctx.stroke();
+    }
+    for (let lat = -60; lat <= 60; lat += 30) {
+      const y = xy([0,lat])[1];
+      ctx.strokeStyle = lat === 0 ? "#57727c" : "#345263";
+      ctx.beginPath();
+      ctx.moveTo(0,y);
+      ctx.lineTo(width,y);
+      ctx.stroke();
+      ctx.fillStyle = "#bbced8";
+      ctx.font = "10px system-ui";
+      ctx.fillText(lat === 0 ? "0°" : Math.abs(lat) + (lat > 0 ? "° Z" : "° D"), 6,y-3);
+    }
+    const [x,y] = xy([24.11,56.95]);
+    ctx.fillStyle = "#eaf3f9";
+    ctx.fillRect(x-1,y-1,3,3);
+    ctx.font = "11px system-ui";
+    ctx.fillText("Rīga",x+5,y-5);
+  }
+
+  function drawTrack(points, dashed, color) {
+    ctx.beginPath();
+    let previous = null;
+    for (const point of points) {
+      if (!point) {
+        previous = null;
+        continue;
+      }
+      const [x,y] = xy(point);
+      if (!previous) ctx.moveTo(x,y);
+      else {
+        const jump = point[0] - previous[0];
+        if (Math.abs(jump) > 180) {
+          const edge = jump < 0 ? 180 : -180;
+          const unfolded = point[0] + (jump < 0 ? 360 : -360);
+          const fraction = (edge - previous[0]) / (unfolded - previous[0]);
+          const latitude = previous[1] + fraction * (point[1] - previous[1]);
+          ctx.lineTo(...xy([edge,latitude]));
+          ctx.moveTo(...xy([-edge,latitude]));
+        }
+        ctx.lineTo(x,y);
+      }
+      previous = point;
+    }
+    ctx.setLineDash(dashed ? [6,4] : []);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function drawSatellites(time) {
+    dots = [];
+    if (!selected) return;
+    const color = systems[selected.system][2];
+    const bucket = Math.floor(time / 5000) * 5000;
+    const key = selected.row.NORAD_CAT_ID + "/" + selected.epoch + "/" + bucket;
+    if (trackCache.key !== key) {
+      const pointAt = step => coords(selected, bucket + selected.period * minute * step / 144);
+      trackCache = {
+        key,
+        previous: Array.from({ length: 73 }, (_,i) => pointAt(i-72)),
+        future: Array.from({ length: 73 }, (_,i) => pointAt(i))
+      };
+    }
+    drawTrack(trackCache.previous, false, color);
+    drawTrack(trackCache.future, true, color);
+    const ordered = [...visible.filter(object => object !== selected), selected];
+    for (const object of ordered) {
+      const point = coords(object,time);
+      if (!point) continue;
+      const [x,y] = xy(point);
+      const highlighted = object === selected;
+      dots.push({ object,x,y });
+      ctx.beginPath();
+      ctx.arc(x,y,highlighted ? 5.5 : 2.8,0,Math.PI*2);
+      ctx.fillStyle = systems[object.system][2];
+      ctx.fill();
+      if (highlighted) {
+        ctx.beginPath();
+        ctx.arc(x,y,9,0,Math.PI*2);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        const label = object.system === "iss" ? "SKS" : object.name;
+        ctx.font = "600 12px system-ui";
+        const textWidth = ctx.measureText(label).width;
+        const labelX = Math.max(4, Math.min(x+12,bounds.width-textWidth-5));
+        const labelY = y < 22 ? y+22 : y-10;
+        ctx.strokeStyle = "#102332";
+        ctx.lineWidth = 4;
+        ctx.strokeText(label,labelX,labelY);
+        ctx.fillText(label,labelX,labelY);
+      }
+    }
+  }
+
+  function listValues(node, values) {
+    const items = values.flatMap(([label,value]) => {
+      const term = document.createElement("dt");
+      const description = document.createElement("dd");
+      term.textContent = label;
+      description.textContent = value;
+      return [term,description];
+    });
+    node.replaceChildren(...items);
+  }
+
+  function select(object) {
+    selected = object;
+    ui.detail.hidden = !object;
+    if (object) {
+      const { row, epoch, period, axis, system } = object;
+      const altitude = factor => number.format(axis * factor - 6378.137) + " km";
+      ui.detail.style.setProperty("--sat",systems[system][2]);
+      ui.objectName.textContent = object.name;
+      ui.objectGroup.textContent = systems[system][1] + " · NORAD " + row.NORAD_CAT_ID;
+      listValues(ui.elements, [
+        ["Elementu epoha",formatTime(epoch)], ["Periods",number.format(period) + " min"],
+        ["Inklinācija",number.format(row.INCLINATION) + "°"], ["Ekscentricitāte",decimal.format(row.ECCENTRICITY)],
+        ["Perigejs (aptuvens)",altitude(1-row.ECCENTRICITY)], ["Apogejs (aptuvens)",altitude(1+row.ECCENTRICITY)],
+        ["Augšupejošais mezgls",number.format(row.RA_OF_ASC_NODE) + "°"],
+        ["Perigeja arguments",number.format(row.ARG_OF_PERICENTER) + "°"],
+        ["Vidējā anomālija",number.format(row.MEAN_ANOMALY) + "°"]
+      ]);
+    }
+    for (const button of ui.objects.querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(Number(button.dataset.id) === object?.row.NORAD_CAT_ID));
+    }
+    render();
+  }
+
+  function filter() {
+    const search = ui.search.value.trim().toLocaleLowerCase("lv");
+    visible = catalog.filter(object => (activeSystem === "all" || object.system === activeSystem) &&
+      (object.name.toLocaleLowerCase("lv").includes(search) ||
+       systems[object.system][0].toLocaleLowerCase("lv").includes(search) ||
+       String(object.row.NORAD_CAT_ID).includes(search)));
+    ui.count.textContent = "· " + visible.length;
+    const buttons = visible.map(object => {
+      const button = document.createElement("button");
+      const name = document.createElement("span");
+      const badge = document.createElement("small");
+      button.type = "button";
+      button.dataset.id = object.row.NORAD_CAT_ID;
+      name.textContent = object.name;
+      badge.textContent = systems[object.system][0];
+      button.append(name,badge);
+      button.addEventListener("click", () => select(object));
+      return button;
+    });
+    if (!buttons.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty";
+      empty.textContent = "Satelīti nav atrasti.";
+      buttons.push(empty);
+    }
+    ui.objects.replaceChildren(...buttons);
+    select(visible.find(object => object.row.NORAD_CAT_ID === selected?.row.NORAD_CAT_ID) || visible[0] || null);
+  }
+
+  function render() {
+    const time = (pausedAt ?? baseTime ?? Date.now()) + Number(ui.offset.value) * minute;
+    ui.clock.dateTime = new Date(time).toISOString();
+    ui.clock.textContent = formatTime(time);
+    drawMap();
+    drawSatellites(time);
+    const point = selected ? coords(selected,time) : null;
+    const coordinate = (value, positive, negative) =>
+      number.format(Math.abs(value)) + "° " + (value < 0 ? negative : positive);
+    if (selected) listValues(ui.position, point ? [
+      ["Platums",coordinate(point[1],"Z","D")], ["Garums",coordinate(point[0],"A","R")],
+      ["Augstums",number.format(point[2]) + " km"], ["Ātrums",number.format(point[3]) + " km/s"]
+    ] : [["Aprēķinātā pozīcija","Nav pieejama"]]);
+    const old = selected && Math.abs(time-selected.epoch) >= 3 * 24 * 60 * minute;
+    ui.mapNotice.hidden = land.length > 0 && !old;
+    ui.mapNotice.textContent = [
+      land.length ? "" : "Kartes ģeogrāfiskais slānis vēl nav pieejams.",
+      old ? "Orbītas elementu epoha atšķiras vismaz par 3 dienām." : ""
+    ].filter(Boolean).join(" ");
+  }
+
+  function setTimeControls() {
+    const offset = Number(ui.offset.value);
+    ui.offsetText.value = offset === 0 ? "0 min" : (offset > 0 ? "+" : "−") + Math.abs(offset) + " min";
+    ui.now.textContent = baseTime === null ? "Tagad" : "Datu datums";
+    ui.now.setAttribute("aria-pressed",String(pausedAt === null && offset === 0));
+    ui.pause.setAttribute("aria-pressed",String(pausedAt !== null));
+    ui.pause.textContent = pausedAt === null ? "Pauze" : "Turpināt";
+    render();
+  }
+
+  const choices = { all: ["Visi", "", "#c6d6df"], ...systems };
+  for (const [key,[label,,color]] of Object.entries(choices)) {
+    const button = document.createElement("button");
+    const dot = document.createElement("i");
+    button.className = "chip";
+    button.type = "button";
+    button.setAttribute("aria-pressed",String(activeSystem === key));
+    dot.className = "dot";
+    dot.style.setProperty("--dot",color);
+    dot.setAttribute("aria-hidden","true");
+    button.append(dot,document.createTextNode(label));
+    button.addEventListener("click", () => {
+      activeSystem = key;
+      for (const option of ui.systems.children) option.setAttribute("aria-pressed",String(option === button));
+      filter();
+    });
+    ui.systems.append(button);
+  }
+
+  ui.search.addEventListener("input",filter);
+  ui.offset.addEventListener("input",setTimeControls);
+  ui.now.addEventListener("click", () => {
+    pausedAt = null;
+    ui.offset.value = 0;
+    setTimeControls();
+  });
+  ui.pause.addEventListener("click", () => {
+    pausedAt = pausedAt === null ? baseTime ?? Date.now() : null;
+    setTimeControls();
+  });
+  ui.map.addEventListener("click", event => {
+    const rect = ui.map.getBoundingClientRect();
+    const x = event.clientX-rect.left;
+    const y = event.clientY-rect.top;
+    const closest = dots.reduce((best,dot) => {
+      const distance = Math.hypot(x-dot.x,y-dot.y);
+      return distance < best.distance ? { dot,distance } : best;
+    }, { dot:null,distance:13 });
+    if (closest.dot) select(closest.dot.object);
+  });
+
+  async function fetchCSV(url) {
+    const response = await fetch(url,{ signal:AbortSignal.timeout(9000) });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const csv = await response.text();
+    if (!buildCatalog([csv]).length) throw new Error("Tukši GP dati");
+    return csv;
+  }
+
+  function readCache() {
+    try { return JSON.parse(localStorage.getItem("orbital-data-2026-v1") || "null"); }
+    catch { return null; }
+  }
+
+  async function loadCatalog() {
+    const cache = readCache();
+    let data = cache?.data || {};
+    const timestamp = Date.now();
+    const shouldFetch = !cache || timestamp - cache.at >= refreshPeriod;
+    if (shouldFetch) {
+      const downloads = await Promise.allSettled(endpoints.map(fetchCSV));
+      data = { ...data };
+      downloads.forEach((item,index) => {
+        if (item.status === "fulfilled") data[index] = item.value;
+      });
+      try {
+        localStorage.setItem("orbital-data-2026-v1", JSON.stringify({ at:timestamp, data }));
+      } catch { /* Pārlūks var bloķēt lokālo krātuvi. */ }
+    }
+    const groups = Object.values(data);
+    demo = !groups.length;
+    if (demo && Math.abs(Date.now()-sampleDate) >= 3 * 24 * 60 * minute) baseTime = sampleDate;
+    else baseTime = null;
+    ui.status.dataset.kind = groups.length < endpoints.length ? "warn" : "";
+    ui.status.textContent = demo ? "CelesTrak plūsma nav pieejama. Tiek rādīta 08.12.2026. datu izlase." :
+      groups.length < endpoints.length ? "Pieejama daļa no CelesTrak datiem. Pārējiem satelītiem izmantota 08.12.2026. izlase." :
+      "CelesTrak GP · " + formatTime(Math.max(...buildCatalog(groups).map(object => object.epoch))) + " (jaunākā epoha)";
+    const fallback = buildCatalog([sample]).filter(object => !data[object.system === "iss" ? 0 : 1]);
+    catalog = [...buildCatalog(groups), ...fallback].sort((a,b) => a.system === "iss" ? -1 : b.system === "iss" ? 1 : 0);
+    filter();
+    setTimeControls();
+  }
+
+  async function loadLand() {
+    try {
+      const response = await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json", { signal:AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error("Karte nav pieejama");
+      const world = await response.json();
+      const { scale,translate } = world.transform;
+      const arcs = world.arcs.map(arc => {
+        let x=0,y=0;
+        return arc.map(([dx,dy]) => [(x+=dx)*scale[0]+translate[0],(y+=dy)*scale[1]+translate[1]]);
+      });
+      land = world.objects.land.geometries.flatMap(geometry =>
+        (geometry.type === "Polygon" ? [geometry.arcs] : geometry.arcs).map(polygon =>
+          polygon.map(ring => ring.flatMap((index,part) => {
+            const points = index < 0 ? [...arcs[~index]].reverse() : arcs[index];
+            return part ? points.slice(1) : points;
+          }))));
+    } catch { /* Ģeogrāfiskā slāņa statuss redzams kartē. */ }
+    render();
+  }
+
+  new ResizeObserver(resizeMap).observe(ui.map);
+  loadLand();
+  if (!window.satellite?.json2satrec) {
+    ui.status.dataset.kind = "warn";
+    ui.status.textContent = "Neizdevās ielādēt orbītu aprēķinu bibliotēku. Pārlādē lapu, kad atjaunots interneta savienojums.";
+    return;
+  }
+  catalog = buildCatalog([sample]);
+  demo = true;
+  if (Math.abs(Date.now()-sampleDate) >= 3 * 24 * 60 * minute) baseTime = sampleDate;
+  filter();
+  setTimeControls();
+  void loadCatalog();
+  setInterval(render,1000);
+  setInterval(loadCatalog,refreshPeriod);
+});
+</script>
+</body>
+</html>
